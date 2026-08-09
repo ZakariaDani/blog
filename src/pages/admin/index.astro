@@ -1,0 +1,128 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getDb, getEnv } from '../../db';
+import { posts } from '../../db/schema';
+
+/**
+ * One password, one cookie. The cookie holds the shared secret itself and is
+ * re-checked on every request, so there is no session store to keep.
+ * ponytail: fine for a single-author blog; move to a signed token if this ever
+ * grows a second user.
+ */
+const COOKIE = 'admin';
+const password = getEnv(Astro.locals, 'ADMIN_PASSWORD');
+if (!password) return new Response('ADMIN_PASSWORD is not set', { status: 500 });
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+let error: string | null = null;
+let saved: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+
+  if (form.has('password')) {
+    if (form.get('password') === password) {
+      Astro.cookies.set(COOKIE, password, {
+        httpOnly: true,
+        secure: Astro.url.protocol === 'https:',
+        sameSite: 'strict',
+        path: '/admin',
+        maxAge: 60 * 60 * 24 * 30,
+      });
+      return Astro.redirect('/admin');
+    }
+    error = 'Wrong password.';
+  } else if (Astro.cookies.get(COOKIE)?.value !== password) {
+    return new Response('Unauthorized', { status: 401 });
+  } else {
+    const title = String(form.get('title') ?? '').trim();
+    const slug = String(form.get('slug') ?? '').trim();
+    const excerpt = String(form.get('excerpt') ?? '').trim();
+    const content = String(form.get('content') ?? '').trim();
+    const published = form.get('published') === 'on';
+
+    if (!title || !slug || !excerpt || !content) {
+      error = 'Every field is required.';
+    } else if (!SLUG_RE.test(slug)) {
+      error = 'Slug must be lowercase words separated by hyphens.';
+    } else {
+      try {
+        await getDb(Astro.locals)
+          .insert(posts)
+          .values({
+            title,
+            slug,
+            excerpt,
+            content,
+            published,
+            publishedAt: published ? new Date() : null,
+          });
+        saved = slug;
+      } catch (e) {
+        // 23505 = unique_violation on posts.slug; anything else is a real fault.
+        const code = (e as { code?: string }).code;
+        if (code !== '23505') throw e;
+        error = `A post with the slug "${slug}" already exists.`;
+      }
+    }
+  }
+}
+
+const authed = Astro.cookies.get(COOKIE)?.value === password;
+const field =
+  'mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900';
+---
+
+<Layout title="Admin">
+  {error && <p class="mb-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+  {
+    saved && (
+      <p class="mb-6 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+        Saved. <a class="underline" href={`/blog/${saved}`}>
+          View post
+        </a>
+      </p>
+    )
+  }
+
+  {
+    !authed ? (
+      <form method="post" class="space-y-4">
+        <label class="block text-sm font-medium">
+          Password
+          <input type="password" name="password" required class={field} />
+        </label>
+        <button class="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-white dark:text-zinc-900">
+          Sign in
+        </button>
+      </form>
+    ) : (
+      <form method="post" class="space-y-4">
+        <label class="block text-sm font-medium">
+          Title
+          <input name="title" required class={field} />
+        </label>
+        <label class="block text-sm font-medium">
+          Slug
+          <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" class={field} />
+        </label>
+        <label class="block text-sm font-medium">
+          Excerpt
+          <input name="excerpt" required class={field} />
+        </label>
+        <label class="block text-sm font-medium">
+          Content (markdown)
+          <textarea name="content" rows="18" required class={field} />
+        </label>
+        <label class="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="published" checked />
+          Publish now
+        </label>
+        <button class="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-white dark:text-zinc-900">
+          Save post
+        </button>
+      </form>
+    )
+  }
+</Layout>

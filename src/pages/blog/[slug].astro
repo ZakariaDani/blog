@@ -1,0 +1,44 @@
+---
+import { and, eq } from 'drizzle-orm';
+import { marked } from 'marked';
+import Layout from '../../layouts/Layout.astro';
+import { getDb } from '../../db';
+import { posts } from '../../db/schema';
+
+const { slug } = Astro.params;
+
+const [post] = await getDb(Astro.locals)
+  .select()
+  .from(posts)
+  .where(and(eq(posts.slug, slug!), eq(posts.published, true)))
+  .limit(1);
+
+if (!post) return new Response(null, { status: 404 });
+
+// Only the password-gated /admin writes `content`, so the markdown is trusted
+// and rendered without a sanitizer. Add one (e.g. isomorphic-dompurify) the day
+// anyone else can author posts.
+const html = await marked.parse(post.content);
+---
+
+<Layout title={`${post.title} — Zakaria Dani`} description={post.excerpt}>
+  <article>
+    <h1 class="text-3xl font-semibold tracking-tight">{post.title}</h1>
+    {
+      post.publishedAt && (
+        <time datetime={post.publishedAt.toISOString()} class="mt-2 block text-sm text-zinc-500">
+          {post.publishedAt.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          })}
+        </time>
+      )
+    }
+    <div
+      class="prose-headings:mt-10 prose-headings:font-medium mt-10 space-y-4 leading-7 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_h2]:text-2xl [&_h3]:text-xl [&_li]:ml-6 [&_li]:list-disc [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-zinc-100 [&_pre]:p-4 dark:[&_code]:bg-zinc-900 dark:[&_pre]:bg-zinc-900"
+      set:html={html}
+    />
+  </article>
+  <a href="/" class="mt-16 block text-sm text-zinc-500 hover:underline">← All posts</a>
+</Layout>

@@ -1,0 +1,47 @@
+---
+import { desc, eq } from 'drizzle-orm';
+import Layout from '../layouts/Layout.astro';
+import { getDb } from '../db';
+import { posts } from '../db/schema';
+
+const rows = await getDb(Astro.locals)
+  .select({
+    slug: posts.slug,
+    title: posts.title,
+    excerpt: posts.excerpt,
+    publishedAt: posts.publishedAt,
+  })
+  .from(posts)
+  .where(eq(posts.published, true))
+  .orderBy(desc(posts.publishedAt));
+---
+
+<Layout title="Blog — Zakaria Dani" description="Writing on software engineering.">
+  {rows.length === 0 && <p class="text-zinc-500">No posts yet.</p>}
+  <ul class="space-y-10">
+    {
+      rows.map((post) => (
+        <li>
+          <a href={`/blog/${post.slug}`} class="group block">
+            <h2 class="text-xl font-medium tracking-tight group-hover:underline underline-offset-4">
+              {post.title}
+            </h2>
+            {post.publishedAt && (
+              <time
+                datetime={post.publishedAt.toISOString()}
+                class="mt-1 block text-sm text-zinc-500"
+              >
+                {post.publishedAt.toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </time>
+            )}
+            <p class="mt-2 text-zinc-600 dark:text-zinc-400">{post.excerpt}</p>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Layout>

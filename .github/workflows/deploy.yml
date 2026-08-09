@@ -1,0 +1,40 @@
+name: deploy
+
+# Astro SSR build → Cloudflare Pages Functions. Needs two repository secrets:
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. DATABASE_URL and
+# ADMIN_PASSWORD are runtime-only and live in Pages project settings, not here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Type errors fail here rather than shipping. Each step's non-zero exit
+      # stops the job, so the deploy below can only run on a green build.
+      - run: npm run check
+      - run: npm run build
+      # cloudflare/pages-action is deprecated and archived; wrangler-action is
+      # its supported replacement and does the same `pages deploy`.
+      - uses: cloudflare/wrangler-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=blog --branch=main
