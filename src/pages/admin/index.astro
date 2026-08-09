@@ -10,6 +10,11 @@ import { posts } from '../../db/schema';
  * grows a second user.
  */
 const COOKIE = 'admin';
+
+// Never cache an authenticated page — a shared cache handing someone else the
+// logged-in editor would be the one caching bug that actually matters.
+Astro.response.headers.set('Cache-Control', 'no-store');
+
 const password = getEnv(Astro.locals, 'ADMIN_PASSWORD');
 if (!password) return new Response('ADMIN_PASSWORD is not set', { status: 500 });
 

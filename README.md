@@ -49,6 +49,26 @@ Both run locally against Neon. The deploy does **not** run migrations — run
 `db:migrate` yourself before pushing a schema change, so a new column exists
 before the code that reads it ships.
 
+## Caching
+
+Every page view is a live query, so the read pages send `Cache-Control`:
+
+| Route          | Header                                             |
+| -------------- | -------------------------------------------------- |
+| `/`            | `public, max-age=60, stale-while-revalidate=600`    |
+| `/blog/[slug]` | `public, max-age=300, stale-while-revalidate=3600`  |
+| `/admin`       | `no-store`                                          |
+
+That covers browser caching immediately. Cloudflare's **edge** cache does not
+store worker/function responses by default — to get shared caching (one DB hit
+per URL per PoP instead of per visitor), add a Cache Rule in the dashboard:
+*Caching → Cache Rules*, match `URI Path starts with /blog/` or `equals /`,
+set *Eligible for cache* with *Use cache-control header*.
+
+Editing an existing post means readers can see the old version for up to
+`max-age`. Bump the numbers down if that bothers you; a published post rarely
+changes.
+
 ## Secrets: which go where
 
 | Secret                 | Cloudflare Pages env vars | GitHub Actions secrets |

@@ -4,6 +4,10 @@ import Layout from '../layouts/Layout.astro';
 import { getDb } from '../db';
 import { posts } from '../db/schema';
 
+// A new post should show up quickly, so the fresh window is short; the long
+// stale-while-revalidate means the revalidation happens off the critical path.
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
+
 const rows = await getDb(Astro.locals)
   .select({
     slug: posts.slug,

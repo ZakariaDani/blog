@@ -7,6 +7,11 @@ import { posts } from '../../db/schema';
 
 const { slug } = Astro.params;
 
+// Post bodies change rarely once published, so they can be held longer than the
+// index. Set before the query: a 404 below returns its own Response and skips
+// this header, which is what we want — misses shouldn't be cached.
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+
 const [post] = await getDb(Astro.locals)
   .select()
   .from(posts)
